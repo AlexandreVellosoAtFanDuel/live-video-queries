@@ -1,209 +1,25 @@
 import sys
 
-from providers import Provider
-from sports import Sport
-from channel import Channel
-from channel_sub_cat import ChannelSubCat
 
+USAGE = """Usage:
+  python main.py select              show what the video DB holds for an event (read-only)
+  python main.py update [--dry-run]  map an event to a provider stream on Web and Mobile
 
-EVENT_ID = "38463334"
-EVENT_NAME = "Elina Nepliy v Ilinca Sagmar"
-EVENT_TYPE_ID = Sport.TENNIS.value
-
-VIDEO_ITEM_ID = 293880210 # 286118260 286118110
-PROVIDER_EVENT_NAME= "Elina Nepliy v Ilinca Sagmar"
-PROVIDER_ID = Provider.BETRADAR_V2.value
-PROVIDER_EVENT_ID = "7521809"
-PROVIDER_COMPETITION = ""
-PROVIDER_SPORTS_TYPE = "5" # BetRadarV2 uses the SportRadar sport number: 5 = Tennis (137 = eSoccer)
-BETFAIR_SPORTS_ID = Sport.TENNIS.value
-CHANNEL_ID = Channel.WEB.value
-CHANNEL_SUB_CAT_ID = ChannelSubCat.WEB.value
-
-# The mapping always points at the Betfair event, so its provider is Betfair (7),
-# not the video provider. VHS mapper and VRA both look mappings up by provider 7.
-MAPPING_PROVIDER_ID = Provider.BETFAIR.value
-
-# The video DB runs on both Oracle and Postgres; this only changes sequence syntax.
-DB_DIALECT = "postgres" # "postgres" or "oracle"
-
-
-def next_val(sequence):
-    if DB_DIALECT == "oracle":
-        return f"DATA_VIDEO.{sequence}.NEXTVAL"
-    return f"nextval('data_video.{sequence.lower()}')"
-
-
-def select_queries():
-    queries = []
-
-    QUERY_TBL_SPORT_EVENT = f"""
-SELECT * FROM DATA_VIDEO.TBL_SPORT_EVENT
-	WHERE EVENT_ID = '{EVENT_ID}'
-;
-"""
-
-    queries.append(QUERY_TBL_SPORT_EVENT)
-    
-    QUERY_TBL_SCHEDULE_ITEM = f"""
-SELECT * FROM DATA_VIDEO.TBL_SCHEDULE_ITEM
-	WHERE VIDEO_ITEM_ID = {VIDEO_ITEM_ID}
-;
-"""
-
-    queries.append(QUERY_TBL_SCHEDULE_ITEM)
-
-    QUERY_TBL_MAPPED_ENTITIES = f"""
-SELECT * FROM TBL_MAPPED_ENTITIES
-    WHERE VIDEO_ITEM_ID = {VIDEO_ITEM_ID}
-;
-"""
-
-    queries.append(QUERY_TBL_MAPPED_ENTITIES)
-    
-    QUERY_TBL_STREAM_STATE = f"""
-SELECT * FROM TBL_STREAM_STATE
-    WHERE VIDEO_ITEM_ID = {VIDEO_ITEM_ID}
-;
-"""
-
-    queries.append(QUERY_TBL_STREAM_STATE)
-
-    return queries
-
-
-def insert_queries():
-    queries = []
-
-    QUERY_TBL_SPORT_EVENT = f"""
-INSERT INTO DATA_VIDEO.TBL_SPORT_EVENT
-(EVENT_ID,NAME,EVENT_TYPE_ID,VENUE,OPEN_DATE,COMPETITION_NAME,DATA_FOR_MAPPING_UPDATED_AT,IN_PLAY) VALUES
-    ('{EVENT_ID}', '{EVENT_NAME}', '{EVENT_TYPE_ID}', null, CURRENT_TIMESTAMP - INTERVAL '1' HOUR, '{EVENT_NAME}', CURRENT_TIMESTAMP, 'Y')
-;
-    """
-    
-    queries.append(QUERY_TBL_SPORT_EVENT)
-
-    QUERY_TBL_SCHEDULE_ITEM = f"""
-INSERT INTO TBL_SCHEDULE_ITEM
-(VIDEO_ITEM_ID, PROVIDER_ID, PROVIDER_EVENT_ID, PROVIDER_EVENT_NAME, PROVIDER_SPORTS_TYPE, PROVIDER_STARTTIME_GMT, PROVIDER_ENDTIME_GMT, PROVIDER_COMPETITION,
- PROVIDER_VENUE, PROVIDER_COUNTRY, PROVIDER_LANGUAGES, PROVIDER_CHARGEABLE_FLAG, PROVIDER_BLOCKED_COUNTRIES, PROVIDER_STREAMING_URL, OVERRIDE_EVENT_NAME,
- OVERRIDE_STARTTIME_GMT, OVERRIDE_ENDTIME_GMT, OVERRIDE_COMPETITION, OVERRIDE_VENUE, OVERRIDE_COUNTRY, OVERRIDE_BLOCKED_COUNTRIES, BETFAIR_SPORTS_ID,
- LEAD_TIME_SEC, TRAIL_TIME_SEC, CHANNEL_ID, CHANNEL_SUB_CAT_ID, IMPORT_STATUS_ID, APPROVAL_STATUS_ID, REVIEW_STATUS_YN, MODIFIED_BY_SYSTEM_ID, MODIFIED_BY_USER,
- MODIFIED_DATE, MODIFIED_BY_IP, STREAM_TYPE_ID, CREATED_DATE, PROVIDER_FINISHED, EXTRACTED_FROM_MULTI_MATCH, BRAND_ID)
-VALUES
-    ({VIDEO_ITEM_ID}, {PROVIDER_ID}, '{PROVIDER_EVENT_ID}', '{PROVIDER_EVENT_NAME}', '{PROVIDER_SPORTS_TYPE}', CURRENT_TIMESTAMP - INTERVAL '1' HOUR, null, '{PROVIDER_COMPETITION}',
-     null, null, null, null, null, null, null,
-     CURRENT_TIMESTAMP - INTERVAL '1' HOUR, null, null, null, null, null, {BETFAIR_SPORTS_ID},
-     300, 0, {CHANNEL_ID}, {CHANNEL_SUB_CAT_ID}, 'N', 'A', 'N', 1, 'ie1-vhs01a-nxt.nxt.betfair',
-     CURRENT_TIMESTAMP, '10.204.152.17', 2, CURRENT_TIMESTAMP, null, null, 3)
-;
-"""
-
-    queries.append(QUERY_TBL_SCHEDULE_ITEM)
-
-    QUERY_TBL_MAPPING_REQUEST = f"""
-INSERT INTO DATA_VIDEO.TBL_MAPPING_REQUEST
-(MAPPING_REQUEST_ID, VIDEO_ITEM_ID, EVENT_ID, RACE_ID, CREATED_AT, CREATED_BY, BRAND_ID)
-VALUES({next_val('MAPPING_REQUEST_ID_SEQ')}, {VIDEO_ITEM_ID}, '{EVENT_ID}', NULL, CURRENT_TIMESTAMP, 'MANUAL', 3);
-    """
-    
-    queries.append(QUERY_TBL_MAPPING_REQUEST)
-
-    QUERY_TBL_MAPPED_ENTITES = f"""
-INSERT INTO TBL_MAPPED_ENTITIES
-(VIDEO_ITEM_ID, MAPPING_PROVIDER_ID, MAPPING_PRIMARY_ID, MAPPING_SECONDARY_ID, MAPPING_DESCRIPTION, MAPPING_STATUS_ID, APPROVAL_STATUS_ID, MODIFIED_BY_SYSTEM_ID, MODIFIED_BY_USER,
- MODIFIED_DATE, MATCHING_TYPE_ID, FACET_START_TIME)
-VALUES
-    ({VIDEO_ITEM_ID}, {MAPPING_PROVIDER_ID}, '{EVENT_ID}', 'EVENT:{EVENT_ID}', '{EVENT_NAME}', 'N','A', 2, 'ie2-vhs01b-nxt.nxt.betfair', CURRENT_TIMESTAMP, 'I', CURRENT_TIMESTAMP - INTERVAL '1' HOUR)
-;
-"""
-
-    queries.append(QUERY_TBL_MAPPED_ENTITES)
-
-    QUERY_TBL_STREAM_STATE = f"""
-INSERT INTO TBL_STREAM_STATE
-(VIDEO_ITEM_ID, STREAM_STATE, FACET_STATE)
-VALUES
-    ({VIDEO_ITEM_ID},'STREAM','OPEN')
-;
-    """
-
-    queries.append(QUERY_TBL_STREAM_STATE)
-
-    return queries
-
-
-def update_queries():
-    queries = []
-
-    QUERY_TBL_SPORT_EVENT = f"""
-UPDATE DATA_VIDEO.TBL_SPORT_EVENT
-    SET OPEN_DATE = CURRENT_TIMESTAMP - INTERVAL '1' HOUR
-	WHERE EVENT_ID = '{EVENT_ID}'
-;
-"""
-
-    queries.append(QUERY_TBL_SPORT_EVENT)
-    
-    QUERY_TBL_SCHEDULE_ITEM = f"""
-UPDATE DATA_VIDEO.TBL_SCHEDULE_ITEM
-SET PROVIDER_ID = {PROVIDER_ID},
-    PROVIDER_EVENT_ID = '{PROVIDER_EVENT_ID}',
-    PROVIDER_EVENT_NAME = '{PROVIDER_EVENT_NAME}',
-    PROVIDER_SPORTS_TYPE = '{PROVIDER_SPORTS_TYPE}',
-    PROVIDER_STARTTIME_GMT = CURRENT_TIMESTAMP - INTERVAL '1' HOUR,
-    PROVIDER_ENDTIME_GMT = NULL,
-    OVERRIDE_STARTTIME_GMT = CURRENT_TIMESTAMP - INTERVAL '1' HOUR,
-    OVERRIDE_ENDTIME_GMT  = NULL,
-    IMPORT_STATUS_ID = 'N'
-WHERE VIDEO_ITEM_ID = {VIDEO_ITEM_ID}
-;
-"""
-
-    queries.append(QUERY_TBL_SCHEDULE_ITEM)
-    
-    QUERY_TBL_MAPPED_ENTITIES = f"""
-UPDATE DATA_VIDEO.TBL_MAPPED_ENTITIES
-SET MAPPING_PROVIDER_ID = {MAPPING_PROVIDER_ID},
-    MAPPING_PRIMARY_ID = '{EVENT_ID}',
-    MAPPING_SECONDARY_ID = 'EVENT:{EVENT_ID}',
-    MAPPING_DESCRIPTION = '{EVENT_NAME}',
-    MAPPING_STATUS_ID = 'N',
-    APPROVAL_STATUS_ID = 'A',
-    FACET_START_TIME = CURRENT_TIMESTAMP - INTERVAL '1' HOUR
-WHERE VIDEO_ITEM_ID = {VIDEO_ITEM_ID}
-;
-"""
-
-    queries.append(QUERY_TBL_MAPPED_ENTITIES)
-
-    QUERY_TBL_STREAM_STATE = f"""
-UPDATE TBL_STREAM_STATE 
-	SET STREAM_STATE = 'STREAM',
-	    FACET_STATE = 'OPEN'
-	WHERE VIDEO_ITEM_ID = {VIDEO_ITEM_ID};
-"""
-
-    queries.append(QUERY_TBL_STREAM_STATE)
-
-    return queries
+Both modes ask for their inputs. Database settings come from .env (see db.py)."""
 
 
 def main():
-    # Usage: python main.py [select|insert|update] [--run]
-    # Without --run the queries are only printed; with --run they are executed
-    # in a single transaction against the database configured in .env.
     args = sys.argv[1:]
-    kind = next((a for a in args if not a.startswith("--")), "select")
-    queries = {"select": select_queries, "insert": insert_queries, "update": update_queries}[kind]()
+    mode = next((a for a in args if not a.startswith("--")), None)
 
-    if "--run" in args:
-        from db import run_queries
-        run_queries(queries)
+    if mode == "select":
+        from event_status import prompt_event_id, show_event
+        show_event(prompt_event_id())
+    elif mode == "update":
+        from map_event import map_event, prompt_inputs
+        map_event(*prompt_inputs(), dry_run="--dry-run" in args)
     else:
-        for query in queries:
-            print(query)
+        print(USAGE)
 
 
 if __name__ == "__main__":

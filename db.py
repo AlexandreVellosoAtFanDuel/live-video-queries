@@ -29,19 +29,6 @@ def connect():
     return conn
 
 
-def run_queries(queries):
-    """Run all queries in one transaction: commit if every one succeeds, roll back otherwise."""
-    with connect() as conn:  # commits on success, rolls back on exception
-        with conn.cursor() as cur:
-            for query in queries:
-                print(query.strip())
-                cur.execute(query)
-                if cur.description:
-                    print_rows(cur)
-                else:
-                    print(f"-- {cur.rowcount} row(s) affected\n")
-
-
 def print_rows(cur):
     columns = [c.name for c in cur.description]
     rows = cur.fetchall()
