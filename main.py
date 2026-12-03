@@ -1,3 +1,5 @@
+import sys
+
 from providers import Provider
 from sports import Sport
 from channel import Channel
@@ -32,14 +34,16 @@ def next_val(sequence):
     return f"nextval('data_video.{sequence.lower()}')"
 
 
-def show_select_queries():
+def select_queries():
+    queries = []
+
     QUERY_TBL_SPORT_EVENT = f"""
 SELECT * FROM DATA_VIDEO.TBL_SPORT_EVENT
 	WHERE EVENT_ID = '{EVENT_ID}'
 ;
 """
 
-    print(QUERY_TBL_SPORT_EVENT)
+    queries.append(QUERY_TBL_SPORT_EVENT)
     
     QUERY_TBL_SCHEDULE_ITEM = f"""
 SELECT * FROM DATA_VIDEO.TBL_SCHEDULE_ITEM
@@ -47,7 +51,7 @@ SELECT * FROM DATA_VIDEO.TBL_SCHEDULE_ITEM
 ;
 """
 
-    print(QUERY_TBL_SCHEDULE_ITEM)
+    queries.append(QUERY_TBL_SCHEDULE_ITEM)
 
     QUERY_TBL_MAPPED_ENTITIES = f"""
 SELECT * FROM TBL_MAPPED_ENTITIES
@@ -55,7 +59,7 @@ SELECT * FROM TBL_MAPPED_ENTITIES
 ;
 """
 
-    print(QUERY_TBL_MAPPED_ENTITIES)
+    queries.append(QUERY_TBL_MAPPED_ENTITIES)
     
     QUERY_TBL_STREAM_STATE = f"""
 SELECT * FROM TBL_STREAM_STATE
@@ -63,10 +67,14 @@ SELECT * FROM TBL_STREAM_STATE
 ;
 """
 
-    print(QUERY_TBL_STREAM_STATE)
+    queries.append(QUERY_TBL_STREAM_STATE)
+
+    return queries
 
 
-def show_insert_queries():    
+def insert_queries():
+    queries = []
+
     QUERY_TBL_SPORT_EVENT = f"""
 INSERT INTO DATA_VIDEO.TBL_SPORT_EVENT
 (EVENT_ID,NAME,EVENT_TYPE_ID,VENUE,OPEN_DATE,COMPETITION_NAME,DATA_FOR_MAPPING_UPDATED_AT,IN_PLAY) VALUES
@@ -74,7 +82,7 @@ INSERT INTO DATA_VIDEO.TBL_SPORT_EVENT
 ;
     """
     
-    print(QUERY_TBL_SPORT_EVENT)
+    queries.append(QUERY_TBL_SPORT_EVENT)
 
     QUERY_TBL_SCHEDULE_ITEM = f"""
 INSERT INTO TBL_SCHEDULE_ITEM
@@ -92,7 +100,7 @@ VALUES
 ;
 """
 
-    print(QUERY_TBL_SCHEDULE_ITEM)
+    queries.append(QUERY_TBL_SCHEDULE_ITEM)
 
     QUERY_TBL_MAPPING_REQUEST = f"""
 INSERT INTO DATA_VIDEO.TBL_MAPPING_REQUEST
@@ -100,7 +108,7 @@ INSERT INTO DATA_VIDEO.TBL_MAPPING_REQUEST
 VALUES({next_val('MAPPING_REQUEST_ID_SEQ')}, {VIDEO_ITEM_ID}, '{EVENT_ID}', NULL, CURRENT_TIMESTAMP, 'MANUAL', 3);
     """
     
-    print(QUERY_TBL_MAPPING_REQUEST)
+    queries.append(QUERY_TBL_MAPPING_REQUEST)
 
     QUERY_TBL_MAPPED_ENTITES = f"""
 INSERT INTO TBL_MAPPED_ENTITIES
@@ -111,7 +119,7 @@ VALUES
 ;
 """
 
-    print(QUERY_TBL_MAPPED_ENTITES)
+    queries.append(QUERY_TBL_MAPPED_ENTITES)
 
     QUERY_TBL_STREAM_STATE = f"""
 INSERT INTO TBL_STREAM_STATE
@@ -121,10 +129,14 @@ VALUES
 ;
     """
 
-    print(QUERY_TBL_STREAM_STATE)
+    queries.append(QUERY_TBL_STREAM_STATE)
+
+    return queries
 
 
-def show_update_queries():
+def update_queries():
+    queries = []
+
     QUERY_TBL_SPORT_EVENT = f"""
 UPDATE DATA_VIDEO.TBL_SPORT_EVENT
     SET OPEN_DATE = CURRENT_TIMESTAMP - INTERVAL '1' HOUR
@@ -132,7 +144,7 @@ UPDATE DATA_VIDEO.TBL_SPORT_EVENT
 ;
 """
 
-    print(QUERY_TBL_SPORT_EVENT)
+    queries.append(QUERY_TBL_SPORT_EVENT)
     
     QUERY_TBL_SCHEDULE_ITEM = f"""
 UPDATE DATA_VIDEO.TBL_SCHEDULE_ITEM
@@ -149,7 +161,7 @@ WHERE VIDEO_ITEM_ID = {VIDEO_ITEM_ID}
 ;
 """
 
-    print(QUERY_TBL_SCHEDULE_ITEM)
+    queries.append(QUERY_TBL_SCHEDULE_ITEM)
     
     QUERY_TBL_MAPPED_ENTITIES = f"""
 UPDATE DATA_VIDEO.TBL_MAPPED_ENTITIES
@@ -164,7 +176,7 @@ WHERE VIDEO_ITEM_ID = {VIDEO_ITEM_ID}
 ;
 """
 
-    print(QUERY_TBL_MAPPED_ENTITIES)
+    queries.append(QUERY_TBL_MAPPED_ENTITIES)
 
     QUERY_TBL_STREAM_STATE = f"""
 UPDATE TBL_STREAM_STATE 
@@ -173,13 +185,25 @@ UPDATE TBL_STREAM_STATE
 	WHERE VIDEO_ITEM_ID = {VIDEO_ITEM_ID};
 """
 
-    print(QUERY_TBL_STREAM_STATE)
+    queries.append(QUERY_TBL_STREAM_STATE)
+
+    return queries
 
 
 def main():
-    # show_select_queries()
-    show_insert_queries()
-    # show_update_queries()
+    # Usage: python main.py [select|insert|update] [--run]
+    # Without --run the queries are only printed; with --run they are executed
+    # in a single transaction against the database configured in .env.
+    args = sys.argv[1:]
+    kind = next((a for a in args if not a.startswith("--")), "select")
+    queries = {"select": select_queries, "insert": insert_queries, "update": update_queries}[kind]()
+
+    if "--run" in args:
+        from db import run_queries
+        run_queries(queries)
+    else:
+        for query in queries:
+            print(query)
 
 
 if __name__ == "__main__":
